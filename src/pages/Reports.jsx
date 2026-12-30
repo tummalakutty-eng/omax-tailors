@@ -20,6 +20,26 @@ function rangeStart(range, today) {
   return toDateInputValue(start);
 }
 
+async function fetchAllRows(table, columns) {
+  const primaryKeyByTable = {
+    orders: "order_id",
+    order_garments: "garment_id",
+    payments: "payment_id",
+  };
+  const rows = [];
+  const pageSize = 1000;
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await supabase
+      .from(table)
+      .select(columns)
+      .order(primaryKeyByTable[table], { ascending: true })
+      .range(start, start + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) return rows;
+  }
+}
+
 export default function Reports() {
   const [range, setRange] = useState("This Month");
   const [customFrom, setCustomFrom] = useState("");
@@ -33,19 +53,18 @@ export default function Reports() {
       setLoading(true);
       setError("");
       try {
-        const [customerResult, orderResult, garmentResult, paymentResult] = await Promise.all([
-          supabase.from("customers").select("id", { count: "exact", head: true }),
-          supabase.from("orders").select("id, order_date, order_status, total_amount"),
-          supabase.from("order_garments").select("order_id, garment_type"),
-          supabase.from("payments").select("order_id, amount, payment_date"),
+        const [customerResult, orders, garments, payments] = await Promise.all([
+          supabase.from("customers").select("customer_id", { count: "exact", head: true }),
+          fetchAllRows("orders", "order_id, order_date, order_status, total_amount"),
+          fetchAllRows("order_garments", "garment_id, order_id, garment_type"),
+          fetchAllRows("payments", "payment_id, order_id, amount, payment_date"),
         ]);
-        const failed = [customerResult.error, orderResult.error, garmentResult.error, paymentResult.error].find(Boolean);
-        if (failed) throw failed;
+        if (customerResult.error) throw customerResult.error;
         setData({
           customers: customerResult.count || 0,
-          orders: orderResult.data || [],
-          garments: garmentResult.data || [],
-          payments: paymentResult.data || [],
+          orders,
+          garments,
+          payments,
         });
       } catch (loadError) {
         setError(loadError.message || "Unable to load report data.");
@@ -59,23 +78,35 @@ export default function Reports() {
   const today = toDateInputValue(new Date());
   const from = range === "Custom Date Range" ? customFrom : rangeStart(range, new Date());
   const to = range === "Custom Date Range" ? customTo : today;
-  const inRange = (date) => Boolean(date && (!from || date >= from) && (!to || date <= to));
+  const inRange = (date) => {
+    if (!date) return false;
+    const parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) return false;
+    const dateOnly = toDateInputValue(parsedDate);
+    return (!from || dateOnly >= from) && (!to || dateOnly <= to);
+  };
   const reportOrders = useMemo(() => data.orders.filter((order) => inRange(order.order_date)), [data.orders, from, to]);
-  const reportOrderIds = new Set(reportOrders.map((order) => order.id));
+  const reportOrderIds = new Set(reportOrders.map((order) => order.order_id));
   const reportGarments = data.garments.filter((garment) => reportOrderIds.has(garment.order_id));
   const reportPayments = data.payments.filter((payment) => inRange(payment.payment_date));
+  const paymentsForReportOrders = data.payments.filter((payment) => reportOrderIds.has(payment.order_id));
+  const paidByOrder = paymentsForReportOrders.reduce((totals, payment) => {
+    totals.set(payment.order_id, (totals.get(payment.order_id) || 0) + Number(payment.amount || 0));
+    return totals;
+  }, new Map());
   const revenue = reportPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-  const total = reportOrders.reduce((sum, order) => sum + Number(order.total_amount || 0), 0);
+  const outstanding = reportOrders.reduce((sum, order) =>
+    sum + Math.max(0, Number(order.total_amount || 0) - (paidByOrder.get(order.order_id) || 0)), 0
+  );
   const completed = reportOrders.filter((order) => ["COMPLETED", "DELIVERED"].includes(order.order_status)).length;
   const pending = reportOrders.filter((order) => ["PENDING", "IN_PROGRESS"].includes(order.order_status)).length;
   const cards = [
     ["Total Customers", data.customers],
-    ["Total Orders", reportOrders.length],
-    ["Monthly Orders", data.orders.filter((order) => inRange(order.order_date)).length],
-    ["Shirt Orders", reportGarments.filter((row) => row.garment_type === "SHIRT").length],
-    ["Trouser Orders", reportGarments.filter((row) => row.garment_type === "PANT").length],
+    ["Orders in Range", reportOrders.length],
+    ["Shirt Garments", reportGarments.filter((row) => row.garment_type === "SHIRT").length],
+    ["Pant Garments", reportGarments.filter((row) => row.garment_type === "PANT").length],
     ["Revenue", `₹${revenue.toLocaleString("en-IN")}`],
-    ["Outstanding Balance", `₹${(total - revenue).toLocaleString("en-IN")}`],
+    ["Outstanding Balance", `₹${outstanding.toLocaleString("en-IN")}`],
     ["Completed Orders", completed],
     ["Pending Orders", pending],
   ];

@@ -1,0 +1,567 @@
+{
+  "info": {
+    "name": "OMAX Tailors API Collection",
+    "_postman_id": "omax-tailors-api-v1",
+    "description": "Postman collection for the implemented Supabase Auth, REST, and RPC APIs used by OMAX Tailors.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "value", "value": "{{anon_key}}", "type": "string" },
+      { "key": "key", "value": "apikey", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "base_url", "value": "{{supabase_url}}" },
+    { "key": "owner_email", "value": "OWNER_EMAIL" },
+    { "key": "owner_password", "value": "OWNER_PASSWORD" }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Sign in owner",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "apikey", "value": "{{anon_key}}" }
+            ],
+            "url": {
+              "raw": "{{supabase_url}}/auth/v1/token?grant_type=password",
+              "host": ["{{supabase_url}}"],
+              "path": ["auth", "v1", "token"],
+              "query": [{ "key": "grant_type", "value": "password" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Sign-in returns 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Sign-in returns access and refresh tokens', function () {",
+                  "  pm.expect(body.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.refresh_token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.environment.set('access_token', body.access_token);",
+                  "pm.environment.set('refresh_token', body.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get current authenticated user",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": "{{supabase_url}}/auth/v1/user"
+          }
+        },
+        {
+          "name": "Refresh session",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "apikey", "value": "{{anon_key}}" }
+            ],
+            "url": {
+              "raw": "{{supabase_url}}/auth/v1/token?grant_type=refresh_token",
+              "host": ["{{supabase_url}}"],
+              "path": ["auth", "v1", "token"],
+              "query": [{ "key": "grant_type", "value": "refresh_token" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Sign out",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": "{{supabase_url}}/auth/v1/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Get dashboard statistics",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/get_dashboard_statistics",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dashboard RPC returns 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Dashboard response is an array', function () { pm.expect(body).to.be.an('array').and.have.length(1); });",
+                  "const row = body[0];",
+                  "['total_customers','total_shirt_quantity','total_pant_quantity'].forEach(function (key) {",
+                  "  pm.test(key + ' is present and numeric', function () {",
+                  "    pm.expect(row).to.have.property(key);",
+                  "    pm.expect(row[key]).to.be.a('number');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Customers",
+      "item": [
+        {
+          "name": "List customers newest first",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{supabase_url}}/rest/v1/customers?select=customer_id,customer_name,phone_number,created_at,updated_at&order=created_at.desc&limit=50&offset=0",
+              "host": ["{{supabase_url}}"],
+              "path": ["rest", "v1", "customers"],
+              "query": [
+                { "key": "select", "value": "customer_id,customer_name,phone_number,created_at,updated_at" },
+                { "key": "order", "value": "created_at.desc" },
+                { "key": "limit", "value": "50" },
+                { "key": "offset", "value": "0" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer list returns 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Customer list is an array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create customer directly",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Prefer", "value": "return=representation" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Postman Customer\",\n  \"phone_number\": \"9999999999\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer creation returns 201', function () { pm.response.to.have.status(201); });",
+                  "const row = pm.response.json()[0];",
+                  "pm.test('Customer has UUID', function () { pm.expect(row.customer_id).to.match(/^[0-9a-f-]{36}$/i); });",
+                  "pm.environment.set('customer_id', row.customer_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve customer by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{supabase_url}}/rest/v1/customers?select=customer_id,customer_name,phone_number,created_at,updated_at&customer_id=eq.{{customer_id}}",
+              "host": ["{{supabase_url}}"],
+              "path": ["rest", "v1", "customers"],
+              "query": [
+                { "key": "select", "value": "customer_id,customer_name,phone_number,created_at,updated_at" },
+                { "key": "customer_id", "value": "eq.{{customer_id}}" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer Search",
+      "item": [
+        {
+          "name": "Search partial name",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{supabase_url}}/rest/v1/customers?select=customer_id,customer_name,phone_number,created_at&or=(customer_name.ilike.%25Postman%25,phone_number.ilike.%25Postman%25)&order=created_at.desc",
+              "host": ["{{supabase_url}}"],
+              "path": ["rest", "v1", "customers"],
+              "query": [
+                { "key": "select", "value": "customer_id,customer_name,phone_number,created_at" },
+                { "key": "or", "value": "(customer_name.ilike.%25Postman%25,phone_number.ilike.%25Postman%25)" },
+                { "key": "order", "value": "created_at.desc" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search partial phone",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{supabase_url}}/rest/v1/customers?select=customer_id,customer_name,phone_number,created_at&phone_number=ilike.*999*&order=created_at.desc",
+              "host": ["{{supabase_url}}"],
+              "path": ["rest", "v1", "customers"],
+              "query": [
+                { "key": "select", "value": "customer_id,customer_name,phone_number,created_at" },
+                { "key": "phone_number", "value": "ilike.*999*" },
+                { "key": "order", "value": "created_at.desc" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer Details",
+      "item": [
+        {
+          "name": "Get combined customer details",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/get_customer_details",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_customer_id\": \"{{customer_id}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer details returns 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Customer details response is array', function () { pm.expect(body).to.be.an('array'); });",
+                  "if (body.length) {",
+                  "  const row = body[0];",
+                  "  ['customer_id','customer_name','phone_number','shirt_quantity','pant_quantity'].forEach(function (key) {",
+                  "    pm.test(key + ' is present', function () { pm.expect(row).to.have.property(key); });",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Shirt Orders",
+      "item": [
+        {
+          "name": "Create Shirt-only order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/create_order_atomic",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_customer_id\": \"{{customer_id}}\",\n  \"p_order_date\": null,\n  \"p_delivery_date\": null,\n  \"p_order_status\": \"PENDING\",\n  \"p_total_amount\": 0,\n  \"p_notes\": null,\n  \"p_garments\": [\n    {\n      \"garment_type\": \"SHIRT\",\n      \"measurements\": {\n        \"measurement_1\": 38,\n        \"measurement_2\": 32,\n        \"measurement_3\": 14,\n        \"measurement_4\": null,\n        \"measurement_5\": null,\n        \"measurement_6\": null,\n        \"inner_pocket\": true,\n        \"design_type\": \"PLAIN\",\n        \"sleeve_type\": \"FULL\"\n      }\n    }\n  ],\n  \"p_payment_amount\": null,\n  \"p_payment_method\": null,\n  \"p_payment_date\": null,\n  \"p_payment_notes\": null,\n  \"p_allow_overpayment\": false\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pant Orders",
+      "item": [
+        {
+          "name": "Create Pant-only order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/create_order_atomic",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_customer_id\": \"{{customer_id}}\",\n  \"p_order_date\": null,\n  \"p_delivery_date\": null,\n  \"p_order_status\": \"PENDING\",\n  \"p_total_amount\": 0,\n  \"p_notes\": null,\n  \"p_garments\": [\n    {\n      \"garment_type\": \"PANT\",\n      \"measurements\": {\n        \"measurement_1\": 34,\n        \"measurement_2\": null,\n        \"measurement_3\": null,\n        \"measurement_4\": null,\n        \"measurement_5\": null,\n        \"measurement_6\": null,\n        \"inner_pocket\": false,\n        \"pocket_position\": \"FRONT\"\n      }\n    }\n  ],\n  \"p_payment_amount\": null,\n  \"p_payment_method\": null,\n  \"p_payment_date\": null,\n  \"p_payment_notes\": null,\n  \"p_allow_overpayment\": false\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Combined Orders",
+      "item": [
+        {
+          "name": "Create atomic customer and both garments",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/create_customer_order_atomic",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_customer_name\": \"Postman Atomic Customer\",\n  \"p_phone_number\": \"8888888888\",\n  \"p_garments\": [\n    {\n      \"garment_type\": \"SHIRT\",\n      \"quantity\": 3,\n      \"measurements\": {\n        \"measurement_1\": 38,\n        \"measurement_2\": 32,\n        \"inner_pocket\": \"Yes\",\n        \"design_type\": \"CROSS\",\n        \"sleeve_type\": \"FULL\"\n      }\n    },\n    {\n      \"garment_type\": \"PANT\",\n      \"quantity\": 2,\n      \"measurements\": {\n        \"measurement_1\": 34,\n        \"measurement_2\": 40,\n        \"inner_pocket\": \"No\",\n        \"pocket_position\": \"SIDE\"\n      }\n    }\n  ],\n  \"p_order_date\": null,\n  \"p_order_status\": \"PENDING\",\n  \"p_notes\": \"Postman combined order test\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Atomic creation returns 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Atomic creation returns IDs', function () {",
+                  "  pm.expect(body).to.be.an('array').and.have.length(1);",
+                  "  pm.expect(body[0]).to.have.property('created_customer_id');",
+                  "  pm.expect(body[0]).to.have.property('created_order_id');",
+                  "  pm.expect(body[0]).to.have.property('created_order_number');",
+                  "});",
+                  "pm.environment.set('customer_id', body[0].created_customer_id);",
+                  "pm.environment.set('order_id', body[0].created_order_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve order",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{supabase_url}}/rest/v1/orders?select=*,customers(customer_name,phone_number),order_garments(*,shirt_measurements(*),pant_measurements(*)),payments(*)&order_id=eq.{{order_id}}",
+              "host": ["{{supabase_url}}"],
+              "path": ["rest", "v1", "orders"],
+              "query": [
+                { "key": "select", "value": "*,customers(customer_name,phone_number),order_garments(*,shirt_measurements(*),pant_measurements(*)),payments(*)" },
+                { "key": "order_id", "value": "eq.{{order_id}}" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Measurements",
+      "item": [
+        {
+          "name": "Save Shirt measurement profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Prefer", "value": "resolution=merge-duplicates,return=representation" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/customer_measurement_profiles",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": \"{{customer_id}}\",\n  \"garment_type\": \"SHIRT\",\n  \"measurement_1\": 38,\n  \"measurement_2\": 32,\n  \"measurement_3\": 14,\n  \"measurement_4\": null,\n  \"measurement_5\": null,\n  \"measurement_6\": null,\n  \"design_type\": \"PLAIN\",\n  \"inner_pocket\": true,\n  \"sleeve_type\": \"FULL\",\n  \"pocket_position\": null\n}"
+            }
+          }
+        },
+        {
+          "name": "Save Pant measurement profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Prefer", "value": "resolution=merge-duplicates,return=representation" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/customer_measurement_profiles",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": \"{{customer_id}}\",\n  \"garment_type\": \"PANT\",\n  \"measurement_1\": 34,\n  \"measurement_2\": 40,\n  \"measurement_3\": null,\n  \"measurement_4\": null,\n  \"measurement_5\": null,\n  \"measurement_6\": null,\n  \"design_type\": null,\n  \"inner_pocket\": false,\n  \"sleeve_type\": null,\n  \"pocket_position\": \"SIDE\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative & Validation Tests",
+      "item": [
+        {
+          "name": "Dashboard without authentication",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/get_dashboard_statistics",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Anonymous dashboard access is denied', function () {",
+                  "  pm.expect([401,403]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid quantity",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/create_customer_order_atomic",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_customer_name\": \"Invalid Quantity Test\",\n  \"p_phone_number\": \"7777777777\",\n  \"p_garments\": [\n    {\n      \"garment_type\": \"SHIRT\",\n      \"quantity\": 0,\n      \"measurements\": {}\n    }\n  ],\n  \"p_order_date\": null,\n  \"p_order_status\": \"PENDING\",\n  \"p_notes\": null\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invalid quantity is rejected', function () {",
+                  "  pm.expect([400,422]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing customer name",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/create_customer_order_atomic",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_customer_name\": \"\",\n  \"p_phone_number\": \"6666666666\",\n  \"p_garments\": [\n    {\n      \"garment_type\": \"PANT\",\n      \"quantity\": 1,\n      \"measurements\": {}\n    }\n  ],\n  \"p_order_date\": null,\n  \"p_order_status\": \"PENDING\",\n  \"p_notes\": null\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Missing customer name is rejected', function () {",
+                  "  pm.expect([400,422]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid measurement",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anon_key}}" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{supabase_url}}/rest/v1/rpc/create_customer_order_atomic",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_customer_name\": \"Invalid Measurement Test\",\n  \"p_phone_number\": \"5555555555\",\n  \"p_garments\": [\n    {\n      \"garment_type\": \"SHIRT\",\n      \"quantity\": 1,\n      \"measurements\": {\n        \"measurement_1\": -1\n      }\n    }\n  ],\n  \"p_order_date\": null,\n  \"p_order_status\": \"PENDING\",\n  \"p_notes\": null\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invalid measurement is rejected', function () {",
+                  "  pm.expect([400,422]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

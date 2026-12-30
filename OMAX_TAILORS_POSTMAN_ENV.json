@@ -1,0 +1,16 @@
+{
+  "id": "omax-tailors-local",
+  "name": "OMAX Tailors",
+  "values": [
+    { "key": "base_url", "value": "https://YOUR_PROJECT_REF.supabase.co", "type": "text", "enabled": true },
+    { "key": "supabase_url", "value": "https://YOUR_PROJECT_REF.supabase.co", "type": "text", "enabled": true },
+    { "key": "anon_key", "value": "YOUR_PUBLISHABLE_OR_ANON_KEY", "type": "secret", "enabled": true },
+    { "key": "access_token", "value": "", "type": "secret", "enabled": true },
+    { "key": "refresh_token", "value": "", "type": "secret", "enabled": true },
+    { "key": "customer_id", "value": "", "type": "text", "enabled": true },
+    { "key": "order_id", "value": "", "type": "text", "enabled": true }
+  ],
+  "_postman_variable_scope": "environment",
+  "_postman_exported_at": "2026-12-30T22:17:24.000Z",
+  "_postman_exported_using": "OMAX Tailors API Generator"
+}

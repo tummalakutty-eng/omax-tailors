@@ -1,80 +1,148 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { Plus, Search, UserRound } from "lucide-react";
-import { getCustomer, listCustomers } from "../services/customerService";
-import { supabase } from "../services/supabase";
+import { useEffect, useRef, useState } from "react";
+import { Plus, Search, UserRound, X } from "lucide-react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  getCustomerDetails,
+  listCustomersPage,
+} from "../services/customerService";
+import { decimalToFraction } from "../utils/measurementUtils";
+
+function displayMeasurement(value) {
+  return value == null || value === "" ? "—" : `${decimalToFraction(value)} in`;
+}
+
+function MeasurementGrid({ profile }) {
+  return (
+    <div className="omax-modal-measurements">
+      {[1, 2, 3, 4, 5, 6].map((number) => (
+        <div key={number}><span>Measurement {number}</span><strong>{displayMeasurement(profile?.[`measurement_${number}`])}</strong></div>
+      ))}
+    </div>
+  );
+}
 
 export default function CustomerHistory() {
-  const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { customerId } = useParams();
+  const [searchParams] = useSearchParams();
+  const searchInput = useRef(null);
   const [customers, setCustomers] = useState([]);
-  const [customer, setCustomer] = useState(null);
-  const [orders, setOrders] = useState([]);
-  const [measurements, setMeasurements] = useState([]);
-  const [payments, setPayments] = useState([]);
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState("Measurements");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [modal, setModal] = useState(null);
+  const [modalLoading, setModalLoading] = useState(false);
+  const pageSize = 50;
 
   useEffect(() => {
+    let active = true;
     async function load() {
       setLoading(true);
       setError("");
       try {
-        if (id) {
-          const row = await getCustomer(id);
-          setCustomer(row);
-          const { data: orderRows, error: orderError } = await supabase
-            .from("orders")
-            .select("*, order_garments(*, shirt_measurements(*), pant_measurements(*)), payments(*)")
-            .eq("customer_id", id)
-            .order("order_date", { ascending: false });
-          if (orderError) throw orderError;
-          const customerOrders = orderRows || [];
-          setOrders(customerOrders);
-          setMeasurements(customerOrders.flatMap((order) => (order.order_garments || []).flatMap((garment) => {
-            const records = garment.garment_type === "SHIRT" ? garment.shirt_measurements : garment.pant_measurements;
-            return (records || []).map((measurement) => ({
-              ...measurement,
-              garment: garment.garment_type === "SHIRT" ? "Shirt" : "Pant",
-              order_number: order.order_number,
-              measurement_date: order.order_date,
-            }));
-          })));
-          setPayments(customerOrders.flatMap((order) => order.payments || []));
-        } else {
-          setCustomers(await listCustomers(search));
+        const result = await listCustomersPage(search, page, pageSize);
+        if (active) {
+          setCustomers(result.rows);
+          setTotal(result.total);
         }
-      } catch (e) { setError(e.message); }
-      setLoading(false);
+      } catch (loadError) {
+        if (active) setError(loadError.message || "Unable to load customers.");
+      } finally {
+        if (active) setLoading(false);
+      }
     }
-    load();
-  }, [id, search]);
+    const timeout = window.setTimeout(load, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [search, page]);
 
-  if (loading) return <div className="loading-state"><div className="spinner" />Loading...</div>;
-  if (error) return <div className="alert error">{error}</div>;
+  useEffect(() => {
+    if (searchParams.get("focus") === "search") searchInput.current?.focus();
+  }, [searchParams]);
 
-  if (!id) return (
-    <div>
-      <div className="page-heading"><div><h1>Customers</h1><p>Manage customer profiles and measurements</p></div><button className="primary-button" onClick={() => navigate("/customers/new")}><Plus />Add Customer</button></div>
-      <section className="panel">
-        <div className="search-row"><div className="search-box"><Search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or phone" /></div></div>
-        {customers.length ? <div className="table-wrap"><table><thead><tr><th>Customer Name</th><th>Phone Number</th><th>Total Orders</th><th>Last Order Date</th><th>Actions</th></tr></thead><tbody>{customers.map((row) => <tr key={row.id}><td><button className="customer-link" onClick={() => navigate(`/customers/${row.id}`)}><span className="avatar small">{(row.customer_name || "C").charAt(0).toUpperCase()}</span>{row.customer_name || "Unnamed customer"}</button></td><td>{row.phone_number || "—"}</td><td>{row.total_orders ?? "—"}</td><td>{row.last_order_date || "—"}</td><td><button className="text-link" onClick={() => navigate(`/customers/${row.id}/edit`)}>Edit</button></td></tr>)}</tbody></table></div> : <div className="empty-state"><UserRound /><h3>No customers found</h3><p>Add a customer or try a different search.</p></div>}
-      </section>
-    </div>
-  );
+  useEffect(() => {
+    if (!customerId) {
+      setModal(null);
+      return;
+    }
+    let active = true;
+    async function loadModal() {
+      setModalLoading(true);
+      setError("");
+      try {
+        const details = await getCustomerDetails(customerId);
+        if (active) setModal(details);
+      } catch (loadError) {
+        if (active) setError(loadError.message || "Unable to load customer details.");
+      } finally {
+        if (active) setModalLoading(false);
+      }
+    }
+    loadModal();
+    return () => { active = false; };
+  }, [customerId]);
+
+  useEffect(() => {
+    function closeOnEscape(event) {
+      if (event.key === "Escape" && customerId) navigate("/customers", { replace: true });
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [customerId, navigate]);
+
+  function closeModal() {
+    navigate("/customers", { replace: true });
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div>
-      <div className="page-heading"><div><h1>{customer?.customer_name || "Unnamed customer"}</h1><p>Customer profile and order history</p></div><div className="heading-actions"><button className="secondary-button" onClick={() => navigate(`/customers/${id}/edit`)}>Edit Customer</button><button className="primary-button" onClick={() => navigate("/orders/new")}><Plus />New Order</button></div></div>
-      <div className="customer-summary"><div className="avatar large">{(customer?.customer_name || "C").charAt(0).toUpperCase()}</div><div><span>Phone Number</span><strong>{customer?.phone_number || "—"}</strong></div><div><span>Customer Since</span><strong>{customer?.created_at ? new Date(customer.created_at).toLocaleDateString() : "—"}</strong></div><div><span>Total Orders</span><strong>{orders.length}</strong></div></div>
-      <div className="tabs">{["Measurements","Orders","Payments"].map((name) => <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>{name}</button>)}</div>
-      <section className="panel">
-        {tab === "Measurements" && (measurements.length ? <div className="measurement-history">{measurements.map((row, index) => <article key={row.id || index}><h3>{row.garment} Measurements · Order {row.order_number || "—"}</h3><p className="muted">Measured: {row.measurement_date || "—"}</p><div className="mini-grid">{[1,2,3,4,5,6].map((n) => <div key={n}><span>Measurement {n}</span><strong>{row[`measurement_${n}`] ?? "—"}{row[`measurement_${n}`] != null ? " in" : ""}</strong></div>)}</div></article>)}</div> : <div className="empty-state"><p>No saved measurements for this customer.</p></div>)}
-        {tab === "Orders" && (orders.length ? <div className="table-wrap"><table><thead><tr><th>Order Number</th><th>Order Date</th><th>Delivery Date</th><th>Garments</th><th>Status</th><th>Total</th></tr></thead><tbody>{orders.map((row) => <tr key={row.id}><td><button className="text-link" onClick={() => navigate(`/orders/${row.id}`)}>{row.order_number || `#${row.id}`}</button></td><td>{row.order_date || "—"}</td><td>{row.delivery_date || "—"}</td><td>{row.order_garments?.map((x) => x.garment_type).join(", ") || "—"}</td><td>{row.order_status || "PENDING"}</td><td>₹{Number(row.total_amount || 0).toLocaleString("en-IN")}</td></tr>)}</tbody></table></div> : <div className="empty-state"><p>No orders found.</p></div>)}
-        {tab === "Payments" && (payments.length ? <div className="table-wrap"><table><thead><tr><th>Payment Date</th><th>Amount</th><th>Method</th><th>Notes</th></tr></thead><tbody>{payments.map((row) => <tr key={row.id}><td>{row.payment_date || "—"}</td><td>₹{Number(row.amount || 0).toLocaleString("en-IN")}</td><td>{row.payment_method || "—"}</td><td>{row.notes || "—"}</td></tr>)}</tbody></table></div> : <div className="empty-state"><p>No payment history found.</p></div>)}
+    <div className="omax-customers">
+      <div className="page-heading">
+        <div><h1>Customers</h1><p>Search and manage customer records</p></div>
+        <button className="primary-button" onClick={() => navigate("/customers/new")}><Plus size={18} />Add Customer</button>
+      </div>
+      {location.state?.notice && <div className="alert success" role="status">{location.state.notice}</div>}
+      {error && <div className="alert error" role="alert">{error}</div>}
+      <section className="omax-search-panel">
+        <div className="omax-search-box"><Search size={20} /><input ref={searchInput} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search by customer name or phone number" /></div>
       </section>
+      {loading ? <div className="loading-state"><div className="spinner" />Loading customers...</div> : customers.length ? (
+        <div className="omax-customer-grid">
+          {customers.map((row) => (
+            <button className="omax-customer-card" key={row.customer_id} onClick={() => navigate(`/customers/${row.customer_id}`)}>
+              <span className="omax-customer-avatar">{(row.customer_name || "C").charAt(0).toUpperCase()}</span>
+              <span className="omax-customer-main"><strong>{row.customer_name || "Unnamed customer"}</strong><small>{row.phone_number || "—"}</small></span>
+              <span className="omax-customer-counts"><span><b>{row.shirt_quantity}</b> Shirts</span><span><b>{row.pant_quantity}</b> Pants</span></span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="omax-empty-state"><UserRound /><h3>No customers found</h3><p>{search ? "Try a different name or phone number." : "Add a customer to get started."}</p></div>
+      )}
+      {total > pageSize && <div className="omax-pagination"><button className="secondary-button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</button><span>Page {page} of {totalPages}</span><button className="secondary-button" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next</button></div>}
+
+      {customerId && (
+        <div className="omax-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && closeModal()}>
+          <section className="omax-modal" role="dialog" aria-modal="true" aria-label="Customer details">
+            <button className="omax-modal-close" type="button" onClick={closeModal} aria-label="Close customer details"><X /></button>
+            {modalLoading ? <div className="loading-state"><div className="spinner" />Loading customer details...</div> : modal && (
+              <>
+                <header className="omax-modal-header"><span className="omax-customer-avatar">{(modal.customer?.customer_name || "C").charAt(0).toUpperCase()}</span><div><h2>{modal.customer?.customer_name || "Unnamed customer"}</h2><p>{modal.customer?.phone_number || "—"}</p></div></header>
+                {modal.quantities.shirt_quantity > 0 && <section className="omax-modal-garment"><div className="omax-modal-garment-heading"><h3>Shirt Details</h3><span>{modal.quantities.shirt_quantity} Shirt{modal.quantities.shirt_quantity === 1 ? "" : "s"}</span></div><MeasurementGrid profile={modal.profiles.shirt} /><div className="omax-modal-options"><span>Design: <b>{modal.profiles.shirt.design_type || "—"}</b></span><span>Inner Pocket: <b>{modal.profiles.shirt.inner_pocket || "—"}</b></span><span>Sleeve: <b>{modal.profiles.shirt.sleeve_type || "—"}</b></span></div></section>}
+                {modal.quantities.pant_quantity > 0 && <section className="omax-modal-garment"><div className="omax-modal-garment-heading"><h3>Pant Details</h3><span>{modal.quantities.pant_quantity} Pant{modal.quantities.pant_quantity === 1 ? "" : "s"}</span></div><MeasurementGrid profile={modal.profiles.pant} /><div className="omax-modal-options"><span>Inner Pocket: <b>{modal.profiles.pant.inner_pocket || "—"}</b></span><span>Pocket Position: <b>{modal.profiles.pant.pocket_position || "—"}</b></span></div></section>}
+                {!modal.quantities.shirt_quantity && !modal.quantities.pant_quantity && <p className="muted">No garment details have been saved.</p>}
+                <button className="primary-button omax-modal-close-button" type="button" onClick={closeModal}>Close</button>
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

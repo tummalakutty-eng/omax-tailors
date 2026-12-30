@@ -27,6 +27,12 @@ function normalizeOrder(order) {
     ...order,
     status: statusLabels[order.order_status] || order.order_status || "Pending",
     customers: normalizeCustomer(order.customers),
+    payments: order.payments || [],
+    order_garments: garments.map((garment) => ({
+      ...garment,
+      shirt_measurements: garment.shirt_measurements || [],
+      pant_measurements: garment.pant_measurements || [],
+    })),
     shirt_measurements: garments
       .filter((garment) => garment.garment_type === "SHIRT")
       .flatMap((garment) => garment.shirt_measurements || []),
@@ -36,140 +42,125 @@ function normalizeOrder(order) {
   };
 }
 
-function booleanOption(value) {
-  if (value === "Yes") return true;
-  if (value === "No") return false;
-  return value ?? null;
+function toDatabaseBoolean(value) {
+  if (value === "Yes" || value === true) return true;
+  if (value === "No" || value === false) return false;
+  return null;
 }
 
-function hasEnteredValues(values) {
-  return Object.values(values || {}).some((value) => value !== "" && value !== null && value !== undefined);
+function normalizeGarment(garment) {
+  const type = String(garment.type || garment.garment_type || "").toUpperCase();
+  if (type !== "SHIRT" && type !== "PANT") {
+    throw new Error("Each garment must be a shirt or pant.");
+  }
+  const measurements = garment.measurements || {};
+  const payload = {
+    garment_type: type,
+    measurements: Object.fromEntries([
+      ...[1, 2, 3, 4, 5, 6].map((number) => {
+        const value = measurements[`measurement_${number}`];
+        if (value === "" || value == null) return [`measurement_${number}`, null];
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric)) {
+          throw new Error(`Measurement ${number} must be a valid number.`);
+        }
+        return [`measurement_${number}`, numeric];
+      }),
+      ["inner_pocket", toDatabaseBoolean(measurements.inner_pocket)],
+    ]),
+  };
+
+  if (type === "SHIRT") {
+    payload.measurements.design_type = measurements.design_type || null;
+    payload.measurements.sleeve_type = measurements.sleeve_type || null;
+  } else {
+    payload.measurements.pocket_position = measurements.pocket_position || null;
+  }
+
+  return payload;
 }
 
 export async function listOrders(filters = {}) {
   let query = supabase
     .from("orders")
-    .select("*, customers(customer_name, phone_number), order_garments(garment_type)")
+    .select("*, customers(customer_name, phone_number), order_garments(garment_id, garment_type), payments(payment_id, amount)")
     .order("created_at", { ascending: false });
   if (filters.status && filters.status !== "All Orders") query = query.eq("order_status", toDatabaseStatus(filters.status));
   if (filters.from) query = query.gte("order_date", filters.from);
-  if (filters.to) query = query.lte("order_date", filters.to);
+  if (filters.to) query = query.lt("order_date", `${filters.to}T23:59:59.999`);
   const { data, error } = await query;
   if (error) throw error;
   return (data || []).map(normalizeOrder);
 }
 
-export async function getOrder(id) {
+export async function getOrder(orderId) {
   const { data, error } = await supabase
     .from("orders")
     .select("*, customers(*), order_garments(*, shirt_measurements(*), pant_measurements(*)), payments(*)")
-    .eq("id", id)
+    .eq("order_id", orderId)
     .maybeSingle();
   if (error) throw error;
   return data ? normalizeOrder(data) : null;
 }
 
 export async function createOrder(input) {
-  const price = input.totalPrice === "" || input.totalPrice == null ? null : Number(input.totalPrice);
-  if (price !== null && (!Number.isFinite(price) || price < 0)) {
+  if (!input.customerId) throw new Error("Select a customer before creating the order.");
+  if (!input.garments?.length) throw new Error("Add at least one garment to the order.");
+
+  if (input.totalPrice === "" || input.totalPrice == null || String(input.totalPrice).trim() === "") {
+    throw new Error("Enter the total order amount.");
+  }
+  const price = Number(input.totalPrice);
+  if (!Number.isFinite(price) || price < 0) {
     throw new Error("Total price must be a non-negative amount.");
   }
 
-  const orderPayload = {
-    customer_id: input.customerId || null,
-    order_date: input.orderDate || null,
-    delivery_date: input.deliveryDate || null,
-    notes: input.notes?.trim() || null,
-    order_status: toDatabaseStatus(input.status),
-    total_amount: price,
-  };
-  const { data: order, error: orderError } = await supabase.from("orders").insert(orderPayload).select().single();
-  if (orderError) throw orderError;
-
-  const garmentIds = [];
-  try {
-    const garments = [];
-    if (input.garments.includes("Shirt")) garments.push(["SHIRT", input.shirt]);
-    if (input.garments.includes("Pant")) garments.push(["PANT", input.pant]);
-
-    for (const [type, measurements] of garments) {
-      const { data: garment, error: garmentError } = await supabase
-        .from("order_garments")
-        .insert({ order_id: order.id, garment_type: type })
-        .select("id")
-        .single();
-      if (garmentError) throw garmentError;
-      garmentIds.push(garment.id);
-
-      if (!hasEnteredValues(measurements)) continue;
-      const measurementPayload = {
-        garment_id: garment.id,
-        ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((number) => [
-          `measurement_${number}`,
-          measurements[`measurement_${number}`] ?? null,
-        ])),
-      };
-
-      if (type === "SHIRT") {
-        Object.assign(measurementPayload, {
-          design_type: measurements.design_type || null,
-          inner_pocket: booleanOption(measurements.inner_pocket),
-          sleeve_type: measurements.sleeve_type || null,
-        });
-        const { error } = await supabase.from("shirt_measurements").insert(measurementPayload);
-        if (error) throw error;
-      } else {
-        Object.assign(measurementPayload, {
-          inner_pocket: booleanOption(measurements.inner_pocket),
-          pocket_position: measurements.pocket_position || null,
-        });
-        const { error } = await supabase.from("pant_measurements").insert(measurementPayload);
-        if (error) throw error;
-      }
-    }
-
-    if (input.advancePayment !== "" && input.advancePayment != null) {
-      const amount = Number(input.advancePayment);
-      if (!Number.isFinite(amount) || amount <= 0) {
-        throw new Error("Advance payment must be a positive amount.");
-      }
-      const { error } = await supabase.from("payments").insert({
-        order_id: order.id,
-        amount,
-        payment_method: input.paymentMethod ? input.paymentMethod.toUpperCase().replaceAll(" ", "_") : null,
-        payment_date: input.orderDate || null,
-        notes: input.paymentNotes?.trim() || null,
-      });
-      if (error) throw error;
-    }
-  } catch (error) {
-    const cleanupErrors = [];
-    const paymentCleanup = await supabase.from("payments").delete().eq("order_id", order.id);
-    if (paymentCleanup.error) cleanupErrors.push(paymentCleanup.error.message);
-    if (garmentIds.length) {
-      const shirtCleanup = await supabase.from("shirt_measurements").delete().in("garment_id", garmentIds);
-      if (shirtCleanup.error) cleanupErrors.push(shirtCleanup.error.message);
-      const pantCleanup = await supabase.from("pant_measurements").delete().in("garment_id", garmentIds);
-      if (pantCleanup.error) cleanupErrors.push(pantCleanup.error.message);
-    }
-    const garmentCleanup = await supabase.from("order_garments").delete().eq("order_id", order.id);
-    if (garmentCleanup.error) cleanupErrors.push(garmentCleanup.error.message);
-    const orderCleanup = await supabase.from("orders").delete().eq("id", order.id);
-    if (orderCleanup.error) cleanupErrors.push(orderCleanup.error.message);
-    if (cleanupErrors.length) {
-      throw new Error(`${error.message} Rollback was incomplete: ${cleanupErrors.join("; ")}`);
-    }
-    throw error;
+  const paymentAmount = input.advancePayment === "" || input.advancePayment == null
+    ? null
+    : Number(input.advancePayment);
+  if (paymentAmount !== null && (!Number.isFinite(paymentAmount) || paymentAmount <= 0)) {
+    throw new Error("Advance payment must be a positive amount.");
   }
-  return order;
+
+  const paymentMethod = input.paymentMethod
+    ? input.paymentMethod.toUpperCase().replaceAll(" ", "_")
+    : null;
+  if (paymentAmount !== null && !["CASH", "UPI", "CARD", "BANK_TRANSFER", "OTHER"].includes(paymentMethod)) {
+    throw new Error("Select a valid payment method for the advance payment.");
+  }
+  if (paymentAmount !== null && !input.allowOverpayment && paymentAmount > price) {
+    throw new Error("Advance payment cannot exceed the order total.");
+  }
+
+  const { data, error } = await supabase.rpc("create_order_atomic", {
+    p_customer_id: input.customerId,
+    p_order_date: input.orderDate || null,
+    p_delivery_date: input.deliveryDate || null,
+    p_order_status: toDatabaseStatus(input.status),
+    p_total_amount: price,
+    p_notes: input.notes?.trim() || null,
+    p_garments: input.garments.map(normalizeGarment),
+    p_payment_amount: paymentAmount,
+    p_payment_method: paymentMethod,
+    p_payment_date: null,
+    p_payment_notes: input.paymentNotes?.trim() || null,
+    p_allow_overpayment: Boolean(input.allowOverpayment),
+  });
+  if (error) throw error;
+
+  const created = Array.isArray(data) ? data[0] : data;
+  if (!created?.created_order_id || created.created_order_number == null) {
+    throw new Error("Order creation returned no order ID or order number.");
+  }
+  return created;
 }
 
-export async function updateOrderStatus(id, status) {
+export async function updateOrderStatus(orderId, status) {
   const { data, error } = await supabase
     .from("orders")
     .update({ order_status: toDatabaseStatus(status) })
-    .eq("id", id)
-    .select("*, customers(customer_name, phone_number), order_garments(garment_type)")
+    .eq("order_id", orderId)
+    .select("*, customers(customer_name, phone_number), order_garments(garment_id, garment_type)")
     .single();
   if (error) throw error;
   return normalizeOrder(data);

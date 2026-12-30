@@ -13,9 +13,16 @@ export const supabase = createClient(
   supabaseKey,
   {
     auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
     },
   }
 );
+
+export const supabaseAuthStorageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
+
+if (import.meta.env.DEV) {
+  console.debug("[OMAX auth] Supabase project:", new URL(supabaseUrl).origin);
+  console.debug("[OMAX auth] Auth storage key:", supabaseAuthStorageKey);
+}

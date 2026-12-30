@@ -1,57 +1,44 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { findCustomerByPhone, getCustomer, saveCustomer } from "../services/customerService";
+import { useState } from "react";
+import { ArrowLeft, ArrowRight, UserRound } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 export default function CustomerForm() {
-  const { id } = useParams();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", phone: "" });
-  const [loading, setLoading] = useState(Boolean(id));
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [duplicate, setDuplicate] = useState(null);
 
-  useEffect(() => {
-    if (!id) return;
-    getCustomer(id).then((customer) => {
-      if (customer) setForm({ name: customer.customer_name || "", phone: customer.phone_number || "" });
-      setLoading(false);
-    }).catch((e) => { setError(e.message); setLoading(false); });
-  }, [id]);
-
-  function update(key, value) { setForm((current) => ({ ...current, [key]: value })); }
-
-  async function submit(event) {
-    event.preventDefault();
-    setError("");
-    setSaving(true);
-    try {
-      if (!id && form.phone) {
-        const matches = await findCustomerByPhone(form.phone);
-        if (matches.length) {
-          setDuplicate(matches[0]);
-          setSaving(false);
-          return;
-        }
-      }
-      const customer = await saveCustomer(form, id);
-      navigate(`/customers/${customer.id}`, { replace: true });
-    } catch (e) { setError(e.message); }
-    finally { setSaving(false); }
+  function update(key, value) {
+    setForm((current) => ({ ...current, [key]: value }));
   }
 
-  if (loading) return <div className="loading-state"><div className="spinner" />Loading customer...</div>;
+  function submit(event) {
+    event.preventDefault();
+    setError("");
+    if (!form.name.trim()) {
+      setError("Enter the customer name.");
+      return;
+    }
+    navigate("/orders/new", { state: { draftCustomer: { name: form.name.trim(), phone: form.phone.trim() } } });
+  }
+
   return (
-    <div>
-      <div className="page-heading"><div><h1>{id ? "Edit Customer" : "Add Customer"}</h1><p>Customer profile and contact details</p></div></div>
-      <form className="panel form-panel" onSubmit={submit}>
-        {error && <div className="alert error">{error}</div>}
-        {duplicate && <div className="alert warning">A customer with this phone number already exists: <strong>{duplicate.customer_name || "Unnamed customer"}</strong><div className="inline-actions"><button type="button" className="secondary-button" onClick={() => navigate(`/customers/${duplicate.id}`)}>Use Existing</button><button type="button" className="secondary-button" onClick={() => setDuplicate(null)}>Choose Another Phone</button></div></div>}
-        <div className="form-grid">
-          <label>Customer Name<input value={form.name} onChange={(e) => update("name", e.target.value)} placeholder="Enter customer name" /></label>
-          <label>Phone Number<input type="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} placeholder="Enter phone number" /></label>
-        </div>
-        <div className="form-actions"><button type="button" className="secondary-button" onClick={() => navigate(-1)}>Cancel</button><button className="primary-button" disabled={saving}>{saving ? "Saving..." : "Save Customer"}</button></div>
+    <div className="omax-simple-flow">
+      <button className="omax-back-link" type="button" onClick={() => navigate("/customers")}><ArrowLeft size={17} />Customers</button>
+      <div className="omax-flow-heading">
+        <span className="omax-step-label">STEP 1 OF 3</span>
+        <h1>Add Customer</h1>
+        <p>Enter basic customer information to continue.</p>
+      </div>
+      <form className="omax-simple-card" onSubmit={submit}>
+        <div className="omax-form-icon"><UserRound /></div>
+        {error && <div className="alert error" role="alert">{error}</div>}
+        <label>Customer Name
+          <input autoFocus value={form.name} onChange={(event) => update("name", event.target.value)} placeholder="Enter customer name" />
+        </label>
+        <label>Phone Number
+          <input type="tel" value={form.phone} onChange={(event) => update("phone", event.target.value)} placeholder="Enter phone number" />
+        </label>
+        <button className="primary-button omax-flow-next" type="submit">Add <ArrowRight size={18} /></button>
       </form>
     </div>
   );

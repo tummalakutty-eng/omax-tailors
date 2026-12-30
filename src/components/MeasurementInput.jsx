@@ -9,7 +9,7 @@ export default function MeasurementInput({ label, value, onChange, unit = "in" }
       <label className="measurement-input">
         <span>{label}</span>
         <button type="button" className="measurement-value" onClick={() => setOpen(true)}>
-          <span>{value === null || value === undefined || value === "" ? "Tap to enter" : decimalToFraction(value)}</span>
+          <span>{value === null || value === undefined || value === "" ? "Enter measurement" : decimalToFraction(value)}</span>
           <b>{unit}</b>
         </button>
       </label>

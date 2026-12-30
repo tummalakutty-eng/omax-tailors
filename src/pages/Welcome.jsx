@@ -1,26 +1,34 @@
-import { ArrowRight, Scissors } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 export default function Welcome() {
   const navigate = useNavigate();
 
   return (
-    <main className="landing-page">
-      <div className="landing-ornament landing-ornament-top" aria-hidden="true" />
-      <div className="landing-ornament landing-ornament-bottom" aria-hidden="true" />
-      <section className="landing-card">
-        <div className="landing-logo">
-          <div className="brand-mark landing-brand-mark"><Scissors size={25} /></div>
-          <div><strong>OMAX</strong><span>TAILORS</span></div>
+    <main className="omax-landing">
+      <header className="omax-landing-header">
+        <img src="/omax-logo.jpeg" alt="OMAX Tailors" />
+        <div className="omax-established">EST. 1993</div>
+      </header>
+
+      <section className="omax-landing-hero">
+        <div className="omax-hero-copy">
+          <p className="omax-eyebrow">OMAX TAILORS · ESTABLISHED 1993</p>
+          <h1>ఖచ్చితమైన టైలరింగ్‌కు<br />నమ్మకమైన పేరు.</h1>
+          <p className="omax-telugu-description">
+            1993 నుంచి నాణ్యమైన కుట్టుపని. వ్యక్తిగత కొలతలు, ఖచ్చితత్వం మరియు 33 ఏళ్ల అనుభవంతో
+            ప్రతి బట్టకు ప్రత్యేకమైన ఫిట్ అందించడం మా వృత్తి.
+          </p>
+          <div className="omax-experience"><strong>33</strong><span>YEARS OF<br />TAILORING EXPERIENCE</span></div>
+          <button className="omax-start-button" onClick={() => navigate("/dashboard")}>
+            Start <ArrowRight size={19} />
+          </button>
         </div>
-        <div className="landing-divider"><span /></div>
-        <p className="landing-since">SINCE 1993</p>
-        <h1>33 Years of<br />Tailoring Excellence.</h1>
-        <p className="landing-tagline">Traditional craftsmanship, thoughtfully brought into the modern age.</p>
-        <button className="landing-cta" onClick={() => navigate("/dashboard")}>
-          Enter Workspace <ArrowRight size={19} />
-        </button>
-        <p className="landing-footnote">CRAFTED WITH CARE · OMAX TAILORS</p>
+        <div className="omax-hero-visual">
+          <img src="/omax-logo.jpeg" alt="OMAX Tailors logo" />
+          <div className="omax-visual-rule" />
+          <p>PRECISION IN EVERY STITCH</p>
+        </div>
       </section>
     </main>
   );

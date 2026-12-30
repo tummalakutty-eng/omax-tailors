@@ -1,15 +1,16 @@
 import MeasurementInput from "../components/MeasurementInput";
 
-export default function PantMeasurements({ value = {}, onChange }) {
+export default function PantMeasurements({ value = {}, onChange, radioGroup = "pant", title = "Pant Measurements" }) {
   const state = value;
   function set(key, next) { onChange?.({ ...state, [key]: next }); }
+  const fields = [1, 2, 3, 4, 5, 6].map((number) => [`measurement_${number}`, `Measurement ${number}`]);
   return (
-    <section className="measurement-section">
-      <div className="panel-heading"><div><h2>Trouser Measurements</h2><p>Enter only the values you have measured</p></div></div>
-      <div className="measurement-grid">{[1,2,3,4,5,6].map((n) => <MeasurementInput key={n} label={`Measurement ${n}`} value={state[`measurement_${n}`]} onChange={(next) => set(`measurement_${n}`, next)} />)}</div>
+    <section className="measurement-card">
+      <div className="measurement-card-heading"><h2>{title}</h2></div>
+      <div className="measurement-grid">{fields.map(([key, label]) => <MeasurementInput key={key} label={label} value={state[key]} onChange={(next) => set(key, next)} />)}</div>
       <div className="options-grid">
-        <fieldset><legend>Inner Pocket</legend>{["Yes","No"].map((option) => <label className="choice" key={option}><input type="radio" name="pant-pocket" checked={state.inner_pocket === option} onChange={() => set("inner_pocket", option)} /><span>{option}</span></label>)}</fieldset>
-        <fieldset><legend>Pocket Position</legend>{["FRONT","SIDE"].map((option) => <label className="choice" key={option}><input type="radio" name="pant-position" checked={state.pocket_position === option} onChange={() => set("pocket_position", option)} /><span>{option}</span></label>)}</fieldset>
+        <div className="segmented-option"><span>Inner Pocket</span><div>{["Yes","No"].map((option) => <button type="button" key={option} className={state.inner_pocket === option ? "active" : ""} onClick={() => set("inner_pocket", state.inner_pocket === option ? undefined : option)}>{option.toUpperCase()}</button>)}</div></div>
+        <div className="segmented-option"><span>Pocket Position</span><div>{["FRONT","SIDE"].map((option) => <button type="button" key={option} className={state.pocket_position === option ? "active" : ""} onClick={() => set("pocket_position", state.pocket_position === option ? undefined : option)}>{option}</button>)}</div></div>
       </div>
     </section>
   );

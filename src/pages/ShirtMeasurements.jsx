@@ -1,16 +1,17 @@
 import MeasurementInput from "../components/MeasurementInput";
 
-export default function ShirtMeasurements({ value = {}, onChange }) {
+export default function ShirtMeasurements({ value = {}, onChange, radioGroup = "shirt", title = "Shirt Measurements" }) {
   const state = value;
   function set(key, next) { onChange?.({ ...state, [key]: next }); }
+  const fields = [1, 2, 3, 4, 5, 6].map((number) => [`measurement_${number}`, `Measurement ${number}`]);
   return (
-    <section className="measurement-section">
-      <div className="panel-heading"><div><h2>Shirt Measurements</h2><p>Enter only the values you have measured</p></div></div>
-      <div className="measurement-grid">{[1,2,3,4,5,6].map((n) => <MeasurementInput key={n} label={`Measurement ${n}`} value={state[`measurement_${n}`]} onChange={(next) => set(`measurement_${n}`, next)} />)}</div>
+    <section className="measurement-card">
+      <div className="measurement-card-heading"><h2>{title}</h2></div>
+      <div className="measurement-grid">{fields.map(([key, label]) => <MeasurementInput key={key} label={label} value={state[key]} onChange={(next) => set(key, next)} />)}</div>
       <div className="options-grid">
-        <fieldset><legend>Design Type</legend>{["CROSS","PLAIN"].map((option) => <label className="choice" key={option}><input type="radio" name="shirt-design" checked={state.design_type === option} onChange={() => set("design_type", option)} /><span>{option}</span></label>)}</fieldset>
-        <fieldset><legend>Inner Pocket</legend>{["Yes","No"].map((option) => <label className="choice" key={option}><input type="radio" name="shirt-pocket" checked={state.inner_pocket === option} onChange={() => set("inner_pocket", option)} /><span>{option}</span></label>)}</fieldset>
-        <fieldset><legend>Sleeve Type</legend>{["HALF","FULL"].map((option) => <label className="choice" key={option}><input type="radio" name="shirt-sleeve" checked={state.sleeve_type === option} onChange={() => set("sleeve_type", option)} /><span>{option}</span></label>)}</fieldset>
+        <div className="segmented-option"><span>Design</span><div>{["CROSS","PLAIN"].map((option) => <button type="button" key={option} className={state.design_type === option ? "active" : ""} onClick={() => set("design_type", state.design_type === option ? undefined : option)}>{option}</button>)}</div></div>
+        <div className="segmented-option"><span>Inner Pocket</span><div>{["Yes","No"].map((option) => <button type="button" key={option} className={state.inner_pocket === option ? "active" : ""} onClick={() => set("inner_pocket", state.inner_pocket === option ? undefined : option)}>{option.toUpperCase()}</button>)}</div></div>
+        <div className="segmented-option"><span>Sleeve</span><div>{["HALF","FULL"].map((option) => <button type="button" key={option} className={state.sleeve_type === option ? "active" : ""} onClick={() => set("sleeve_type", state.sleeve_type === option ? undefined : option)}>{option}</button>)}</div></div>
       </div>
     </section>
   );

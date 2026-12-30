@@ -1,26 +1,34 @@
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { ChevronDown, LayoutDashboard, LogOut, Menu, Users, X } from "lucide-react";
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
-import { BarChart3, Bell, ChevronDown, CreditCard, LayoutDashboard, Menu, Ruler, Scissors, Settings, ShoppingBag, Users, X } from "lucide-react";
+import { useAuth } from "../auth/AuthContext";
 
 const nav = [
   ["/dashboard", LayoutDashboard, "Dashboard"],
   ["/customers", Users, "Customers"],
-  ["/orders", ShoppingBag, "Orders"],
-  ["/measurements", Ruler, "Measurements"],
-  ["/payments", CreditCard, "Payments"],
-  ["/reports", BarChart3, "Reports"],
-  ["/settings", Settings, "Settings"],
 ];
 
 export default function AppLayout() {
   const [open, setOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const { signOut, user } = useAuth();
+  const navigate = useNavigate();
+
+  async function handleSignOut() {
+    setLogoutError("");
+    try {
+      await signOut();
+      navigate("/auth", { replace: true });
+    } catch (error) {
+      setLogoutError(error.message || "Unable to sign out.");
+    }
+  }
 
   return (
     <div className="app-shell">
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="brand">
-          <div className="brand-mark"><Scissors size={22} /></div>
-          <div><strong>OMAX</strong><span>TAILORS</span></div>
+          <img src="/omax-logo.jpeg" alt="OMAX Tailors" />
           <button className="sidebar-close" onClick={() => setOpen(false)} aria-label="Close menu"><X /></button>
         </div>
         <nav className="sidebar-nav">
@@ -36,11 +44,14 @@ export default function AppLayout() {
         <header className="topbar">
           <button className="icon-button menu-button" onClick={() => setOpen(true)} aria-label="Open menu"><Menu /></button>
           <div className="topbar-actions">
-            <button className="icon-button" aria-label="Notifications"><Bell size={19} /></button>
-            <button className="profile-button"><span className="avatar">OM</span><span className="profile-name">OMAX Admin</span><ChevronDown size={15} /></button>
+            <button className="icon-button" aria-label="Sign out" onClick={handleSignOut}><LogOut size={19} /></button>
+            <div className="profile-button"><span className="avatar">OM</span><span className="profile-name">{user?.email || "Owner"}</span><ChevronDown size={15} /></div>
           </div>
         </header>
-        <main className="page-content"><Outlet /></main>
+        <main className="page-content">
+          {logoutError && <div className="alert error" role="alert">{logoutError}</div>}
+          <Outlet />
+        </main>
       </div>
     </div>
   );
